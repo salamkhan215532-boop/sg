@@ -24,7 +24,7 @@ flutter:
 
   assets:
     - book_data.json
-    - assets/images/app_logo.png
+    - assets/assets/images/app_logo.png
 
   fonts:
     - family: BahijTitr
