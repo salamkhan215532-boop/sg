@@ -1,50 +1,64 @@
 name: Build Mudallal Sahih Aqeedah APK
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+push:
+branches:
+- main
+workflow_dispatch:
 
 permissions:
-  contents: read
+contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Verify project files and assets
+    run: |
+      echo "Checking project structure..."
+      pwd
+      ls -la
+      echo "Checking logo..."
+      test -f assets/images/app_logo.png
+      echo "Checking fonts..."
+      test -f "assets/fonts/Bahij Titr-Bold.ttf"
+      test -f "assets/fonts/Bahij Zar-Bold.ttf"
+      echo "Checking book data..."
+      test -f book_data.json
+      echo "All required files are present."
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - name: Create Android project
-        run: |
-          flutter create \
-            --platforms=android \
-            --project-name=mudallal_sahih_aqeedah \
-            .
+  - name: Setup Flutter
+    uses: subosito/flutter-action@v2
+    with:
+      channel: stable
+      cache: true
 
-      - name: Get dependencies
-        run: flutter pub get
+  - name: Create Android project
+    run: |
+      flutter create \
+        --platforms=android \
+        --project-name=mudallal_sahih_aqeedah \
+        .
 
-      - name: Build APK
-        run: flutter build apk --release
+  - name: Get dependencies
+    run: flutter pub get
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mudallal-Sahih-Aqeedah-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+  - name: Build APK
+    run: flutter build apk --release
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: Mudallal-Sahih-Aqeedah-APK
+      path: build/app/outputs/flutter-apk/app-release.apk
+      if-no-files-found: error
