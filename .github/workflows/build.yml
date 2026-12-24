@@ -32,6 +32,20 @@ jobs:
       - name: Generate Android Project
         run: flutter create --platforms=android .
 
+      - name: Set Pashto App Name
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+          content = content.replace(
+              'android:label="mudallal_sahih_aqeedah"',
+              'android:label="مُدَلَّل صحیح عقیده"'
+          )
+          manifest.write_text(content, encoding="utf-8")
+          PY
+
       - name: Get Dependencies
         run: flutter pub get
 
