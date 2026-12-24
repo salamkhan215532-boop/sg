@@ -28,8 +28,8 @@ flutter:
   fonts:
     - family: BahijTitr
       fonts:
-        - asset: assets/fonts/BahijTitr-Bold.ttf
+        - asset: assets/fonts/Bahij Titr-Bold.ttf
 
     - family: BahijZar
       fonts:
-        - asset: assets/fonts/BahijZar-Bold.ttf
+        - asset: assets/fonts/Bahij Zar-Bold.ttf
