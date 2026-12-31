@@ -10,8 +10,21 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
   shared_preferences: ^2.5.3
   url_launcher: ^6.3.2
+
+  # تصویر بنانے کے لیے
+  screenshot: ^3.0.0
+
+  # تصویر شیئر کرنے کے لیے
+  share_plus: ^10.1.2
+
+  # تصویر گیلری میں محفوظ کرنے کے لیے
+  gal: ^2.3.3
+
+  # عارضی فائل محفوظ کرنے کے لیے
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
