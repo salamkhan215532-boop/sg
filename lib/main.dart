@@ -1,28 +1,114 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:screenshot/screenshot.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:gal/gal.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:cross_file/cross_file.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AqeedahApp());
 }
 
-// Golden Emerald Crystal Ú‰ÛŒØ²Ø§ÛŒÙ† Ø±Ù†Ú«ÙˆÙ†Ù‡
+// ============================================================
+// د اپلېکېشن عمومي معلومات او رنګونه
+// ============================================================
+
+const String appTitle = 'مُدَلَّل صحیح عقیده';
+const String authorName = 'مولانا محمد اسحاق ملاخیل';
+
+const String logoPath = 'assets/assets/images/app_logo.png';
+
+const String locationUrl =
+    'https://maps.app.goo.gl/4NMEpjqqCbhBidrs5';
+
 const Color backgroundColor = Color(0xFF102A24);
 const Color cardColor = Color(0xFF1C3B32);
 const Color goldColor = Color(0xFFD6B45A);
-const Color lightGold = Color(0xFFF1D58A);
+const Color highlightColor = Color(0xFFF1D58A);
 const Color textColor = Color(0xFFF5F3EA);
 const Color secondaryColor = Color(0xFFB8C8BE);
 const Color borderColor = Color(0xFF587466);
 
-const String logoPath = 'assets/assets/images/app_logo.png';
-const String locationUrl =
-    'https://maps.app.goo.gl/4NMEpjqqCbhBidrs5';
+// د محفوظو معلوماتو نومونه
+const String lastChapterKey = 'lastChapterId';
+const String lastOffsetKey = 'lastOffset';
+const String bookmarksKey = 'bookmarkedQuestions';
+const String studiedKey = 'studiedQuestions';
+
+// ============================================================
+// عمومي مرستندویه دندې
+// ============================================================
+
+Map<String, dynamic> toStringMap(dynamic value) {
+  if (value is Map<String, dynamic>) {
+    return value;
+  }
+
+  if (value is Map) {
+    return value.map(
+      (key, value) => MapEntry(key.toString(), value),
+    );
+  }
+
+  return <String, dynamic>{};
+}
+
+int toInt(dynamic value, [int fallback = 0]) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+String normalizeSearchText(String text) {
+  return text
+      // د عربي او پښتو اعراب لرې کول
+      .replaceAll(
+        RegExp(
+          r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]',
+        ),
+        '',
+      )
+      // د الف بېلابېلې بڼې یو شان کول
+      .replaceAll('أ', 'ا')
+      .replaceAll('إ', 'ا')
+      .replaceAll('آ', 'ا')
+      .replaceAll('ٱ', 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ئ', 'ي')
+      .replaceAll('ؤ', 'و')
+      .toLowerCase()
+      .trim();
+}
+
+String questionStorageKey(int chapterId, int itemIndex) {
+  return '${chapterId}_$itemIndex';
+}
+
+Future<Set<String>> loadStoredSet(String key) async {
+  final prefs = await SharedPreferences.getInstance();
+  return (prefs.getStringList(key) ?? <String>[]).toSet();
+}
+
+Future<void> saveStoredSet(
+  String key,
+  Set<String> values,
+) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setStringList(key, values.toList());
+}
+
+// ============================================================
+// د اپلېکېشن اصلي بڼه
+// ============================================================
 
 class AqeedahApp extends StatelessWidget {
   const AqeedahApp({super.key});
@@ -31,72 +117,73 @@ class AqeedahApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Ù…ÙØ¯ÙŽÙ„Ù‘ÙŽÙ„ ØµØ­ÛŒØ­ Ø¹Ù‚ÛŒØ¯Ù‡',
+      title: appTitle,
       theme: ThemeData(
+        useMaterial3: true,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: backgroundColor,
+        fontFamily: 'BahijZar',
         colorScheme: const ColorScheme.dark(
           primary: goldColor,
+          secondary: highlightColor,
           surface: cardColor,
         ),
-        fontFamily: 'BahijZar',
         appBarTheme: const AppBarTheme(
           backgroundColor: backgroundColor,
-          foregroundColor: lightGold,
+          foregroundColor: textColor,
           centerTitle: true,
           elevation: 0,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: cardColor,
-          hintStyle: const TextStyle(color: secondaryColor),
-          prefixIconColor: goldColor,
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(15),
-            borderSide: const BorderSide(color: borderColor),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(15),
-            borderSide: const BorderSide(color: goldColor, width: 1.5),
+          titleTextStyle: TextStyle(
+            fontFamily: 'BahijTitr',
+            fontSize: 21,
+            color: highlightColor,
           ),
         ),
-      ),
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
       ),
       home: const HomePage(),
     );
   }
 }
 
-BoxDecoration crystalDecoration() {
+// ============================================================
+// د کریسټال کارت ډیزاین
+// ============================================================
+
+BoxDecoration crystalDecoration({
+  bool highlighted = false,
+  bool studied = false,
+}) {
   return BoxDecoration(
-    gradient: const LinearGradient(
-      begin: Alignment.topRight,
-      end: Alignment.bottomLeft,
-      colors: [
-        Color(0xDD285343),
-        Color(0xCC1C3B32),
-        Color(0xEE142F28),
-      ],
-    ),
-    borderRadius: BorderRadius.circular(20),
+    color: studied
+        ? const Color(0xFF122820)
+        : highlighted
+            ? const Color(0xFF25483B)
+            : cardColor,
+    borderRadius: BorderRadius.circular(18),
     border: Border.all(
-      color: goldColor.withValues(alpha: 0.65),
-      width: 1.1,
+      color: highlighted ? goldColor : borderColor,
+      width: highlighted ? 1.5 : 1,
     ),
     boxShadow: [
       BoxShadow(
-        color: goldColor.withValues(alpha: 0.08),
-        blurRadius: 16,
-        spreadRadius: 1,
+        color: Colors.black.withOpacity(0.18),
+        blurRadius: 10,
+        offset: const Offset(0, 4),
       ),
+      if (highlighted)
+        BoxShadow(
+          color: goldColor.withOpacity(0.10),
+          blurRadius: 12,
+          spreadRadius: 1,
+        ),
     ],
   );
 }
 
-// Ø§ØµÙ„ÙŠ Ù¾Ø§Ú¼Ù‡
+// ============================================================
+// د کور پاڼه
+// ============================================================
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -105,9 +192,15 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  Map<String, dynamic>? bookData;
-  bool loading = true;
-  String? error;
+  Map<String, dynamic> bookData = {};
+
+  List<Map<String, dynamic>> chapters = [];
+  List<Map<String, dynamic>> parts = [];
+  List<dynamic> frontMatter = [];
+
+  bool isLoading = true;
+  String? errorMessage;
+
   int? lastChapterId;
   double lastOffset = 0;
 
@@ -119,275 +212,517 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadBook() async {
     try {
-      final raw = await rootBundle.loadString('book_data.json');
-      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final String jsonText = await rootBundle.loadString(
+        'assets/book/book_data.json',
+      );
+
+      final decoded = jsonDecode(jsonText);
+
+      if (decoded is! Map) {
+        throw Exception('د کتاب د معلوماتو جوړښت ناسم دی.');
+      }
+
+      final data = toStringMap(decoded);
+
+      final rawChapters = data['chapters'];
+      final rawParts = data['parts'];
+      final rawFrontMatter = data['front_matter'];
+
+      final loadedChapters = rawChapters is List
+          ? rawChapters
+              .map((item) => toStringMap(item))
+              .toList()
+          : <Map<String, dynamic>>[];
+
+      final loadedParts = rawParts is List
+          ? rawParts
+              .map((item) => toStringMap(item))
+              .toList()
+          : <Map<String, dynamic>>[];
+
+      final loadedFrontMatter = rawFrontMatter is List
+          ? rawFrontMatter
+          : <dynamic>[];
+
       final prefs = await SharedPreferences.getInstance();
 
       if (!mounted) return;
+
       setState(() {
         bookData = data;
-        lastChapterId = prefs.getInt('lastChapterId');
-        lastOffset = prefs.getDouble('lastOffset') ?? 0;
-        loading = false;
+        chapters = loadedChapters;
+        parts = loadedParts;
+        frontMatter = loadedFrontMatter;
+
+        lastChapterId = prefs.getInt(lastChapterKey);
+        lastOffset = prefs.getDouble(lastOffsetKey) ?? 0;
+
+        isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
-        error = 'Ø¯ Ú©ØªØ§Ø¨ Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ù†Ù‡ Ø´ÙˆÙ„ Ù¾Ø±Ø§Ù†ÛŒØ³ØªÙ„ Ú©ÛØ¯Ø§ÛŒ.';
-        loading = false;
+        errorMessage = e.toString();
+        isLoading = false;
       });
     }
   }
 
-  Future<void> openChapter(
+  // ==========================================================
+  // د باب پرانیستل
+  // ==========================================================
+
+  void openChapter(
     Map<String, dynamic> chapter, {
-    double offset = 0,
-  }) async {
-    await Navigator.push(
+    double initialOffset = 0,
+    int? initialContentIndex,
+  }) {
+    Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ReadingPage(
           chapter: chapter,
-          initialOffset: offset,
+          allChapters: chapters,
+          frontMatter: frontMatter,
+          initialOffset: initialOffset,
+          initialContentIndex: initialContentIndex,
         ),
       ),
     );
-
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      lastChapterId = prefs.getInt('lastChapterId');
-      lastOffset = prefs.getDouble('lastOffset') ?? 0;
-    });
   }
 
+  // ==========================================================
+  // د وروستي مطالعې باب
+  // ==========================================================
+
+  void continueReading() {
+    if (lastChapterId == null) return;
+
+    final index = chapters.indexWhere(
+      (chapter) => toInt(chapter['id']) == lastChapterId,
+    );
+
+    if (index == -1) return;
+
+    openChapter(
+      chapters[index],
+      initialOffset: lastOffset,
+    );
+  }
+
+  // ==========================================================
+  // د لټون پاڼه
+  // ==========================================================
+
   void openSearch() {
-    if (bookData == null) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SearchPage(bookData: bookData!),
+        builder: (_) => SearchPage(
+          chapters: chapters,
+          bookData: bookData,
+        ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Ù…ÙØ¯ÙŽÙ„Ù‘ÙŽÙ„ ØµØ­ÛŒØ­ Ø¹Ù‚ÛŒØ¯Ù‡',
-          style: TextStyle(
-            fontFamily: 'BahijTitr',
-            fontSize: 23,
-            color: lightGold,
-          ),
+  // ==========================================================
+  // د نښو پاڼه
+  // ==========================================================
+
+  void openBookmarks() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BookmarksPage(
+          chapters: chapters,
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Ù„Ù¼ÙˆÙ†',
-            icon: const Icon(Icons.search, color: goldColor),
-            onPressed: openSearch,
-          ),
-          IconButton(
-            tooltip: 'Ø¯ Ú©ØªØ§Ø¨ Ù¾ÛÚ˜Ù†Ø¯Ù†Ù‡',
-            icon: const Icon(Icons.info_outline, color: goldColor),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const IntroductionPage(),
-                ),
-              );
-            },
-          ),
-        ],
       ),
-      body: loading
-          ? const Center(
-              child: CircularProgressIndicator(color: goldColor),
-            )
-          : error != null
-              ? Center(
-                  child: Text(
-                    error!,
-                    style: const TextStyle(color: textColor),
-                  ),
-                )
-              : buildBookHome(),
     );
   }
+
+  // ==========================================================
+  // د مقدمې پاڼه
+  // ==========================================================
+
+  void openIntroduction() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const IntroductionPage(),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د مخکینیو معلوماتو پاڼه
+  // ==========================================================
+
+  void openFrontMatter() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FrontMatterPage(
+          frontMatter: frontMatter,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د کتاب د برخو له مخې د بابونو ترلاسه کول
+  // ==========================================================
+
+  List<Map<String, dynamic>> chaptersForPart(
+    Map<String, dynamic> part,
+  ) {
+    final ids = part['chapter_ids'];
+
+    if (ids is! List) {
+      return [];
+    }
+
+    return chapters.where((chapter) {
+      final chapterId = toInt(chapter['id']);
+      return ids.any((id) => toInt(id) == chapterId);
+    }).toList();
+  }
+
+  // ==========================================================
+  // د لوستلو د تڼۍ ډیزاین
+  // ==========================================================
+
+  Widget buildActionButton({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 15,
+        ),
+        decoration: crystalDecoration(),
+        child: Row(
+          children: [
+            Icon(icon, color: goldColor, size: 23),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(
+                  color: textColor,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.arrow_back_ios_new,
+              color: secondaryColor,
+              size: 15,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د باب کارت
+  // ==========================================================
+
+  Widget buildChapterCard(
+    Map<String, dynamic> chapter,
+  ) {
+    final title = chapter['title']?.toString() ?? '';
+    final chapterId = toInt(chapter['id']);
+
+    return InkWell(
+      onTap: () => openChapter(chapter),
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 9),
+        padding: const EdgeInsets.all(14),
+        decoration: crystalDecoration(),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: goldColor.withOpacity(0.13),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: goldColor.withOpacity(0.5),
+                ),
+              ),
+              child: Text(
+                '$chapterId',
+                style: const TextStyle(
+                  color: highlightColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(
+                  color: textColor,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.arrow_back_ios_new,
+              size: 15,
+              color: goldColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د کور پاڼې اصلي منځپانګه
+  // ==========================================================
 
   Widget buildBookHome() {
-    final parts = bookData!['parts'] as List;
-    final chapters = bookData!['chapters'] as List;
-
-    final lastChapter = chapters
-        .cast<Map<String, dynamic>>()
-        .where((c) => c['id'] == lastChapterId);
-
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: crystalDecoration(),
-          child: Column(
-            children: [
-              Image.asset(
-                logoPath,
-                height: 125,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.menu_book_rounded,
-                  color: goldColor,
-                  size: 75,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Ù…ÙØ¯ÙŽÙ„Ù‘ÙŽÙ„ ØµØ­ÛŒØ­ Ø¹Ù‚ÛŒØ¯Ù‡',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'BahijTitr',
-                  fontSize: 25,
-                  color: lightGold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Ø¯ Ú©ØªØ§Ø¨ Ù„ÙˆØ³ØªÙ„Ùˆ Ù„Ù¾Ø§Ø±Ù‡ ÛŒÙˆÙ‡ Ø¨Ø±Ø®Ù‡ ÙˆÙ¼Ø§Ú©Ø¦',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: secondaryColor, fontSize: 16),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (lastChapter.isNotEmpty)
-          Card(
-            color: cardColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: goldColor),
-            ),
-            child: ListTile(
-              leading: const Icon(
-                Icons.history,
-                color: goldColor,
-                size: 30,
-              ),
-              title: const Text(
-                'Ù„Ù‡ Ø®Ù¾Ù„ ÙˆØ±ÙˆØ³ØªÙŠ ÚØ§ÛŒ Ú…Ø®Ù‡ Ù„ÙˆØ³ØªÙ„',
-                style: TextStyle(color: lightGold),
-              ),
-              subtitle: Text(
-                lastChapter.first['title'].toString(),
-                style: const TextStyle(color: secondaryColor),
-              ),
-              trailing: const Icon(
-                Icons.arrow_back_ios,
-                color: goldColor,
-              ),
-              onTap: () => openChapter(
-                lastChapter.first,
-                offset: lastOffset,
-              ),
-            ),
-          ),
-        const SizedBox(height: 14),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: lightGold,
-            side: const BorderSide(color: goldColor),
-            padding: const EdgeInsets.all(14),
-          ),
-          icon: const Icon(Icons.article_outlined),
-          label: const Text('Ø¯ Ú©ØªØ§Ø¨ Ù…Ù‚Ø¯Ù…Ù‡ Ø§Ùˆ Ù„ÙˆÙ…Ú“Ù†ÙŠ Ù…Ø·Ø§Ù„Ø¨'),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => FrontMatterPage(
-                  items: bookData!['front_matter'] as List,
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 22),
-        const Text(
-          'Ø¯ Ú©ØªØ§Ø¨ Ø¨Ø±Ø®Û',
-          style: TextStyle(
-            fontFamily: 'BahijTitr',
-            color: lightGold,
-            fontSize: 22,
-          ),
-        ),
         const SizedBox(height: 12),
-        ...parts.map((part) {
-          final ids = (part['chapter_ids'] as List)
-              .map((id) => id as int)
-              .toList();
 
-          final partChapters = chapters.where((chapter) {
-            return ids.contains(chapter['id']);
-          }).toList();
-
-          return Container(
-            margin: const EdgeInsets.only(bottom: 13),
-            decoration: crystalDecoration(),
-            child: ExpansionTile(
-              iconColor: goldColor,
-              collapsedIconColor: lightGold,
-              title: Text(
-                part['title'].toString(),
-                style: const TextStyle(
-                  fontFamily: 'BahijTitr',
-                  fontSize: 19,
-                  color: lightGold,
-                ),
+        // د کتاب نښه
+        Center(
+          child: Container(
+            width: 112,
+            height: 112,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cardColor,
+              border: Border.all(
+                color: goldColor,
+                width: 2,
               ),
-              children: partChapters.map((chapter) {
-                return ListTile(
-                  leading: const Icon(
+              boxShadow: [
+                BoxShadow(
+                  color: goldColor.withOpacity(0.15),
+                  blurRadius: 20,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: Image.asset(
+                logoPath,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) {
+                  return const Icon(
                     Icons.menu_book_rounded,
                     color: goldColor,
+                    size: 55,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 18),
+
+        const Center(
+          child: Text(
+            appTitle,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'BahijTitr',
+              color: highlightColor,
+              fontSize: 25,
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 7),
+
+        const Center(
+          child: Text(
+            authorName,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              color: secondaryColor,
+              fontSize: 15,
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 25),
+
+        // د مطالعې دوام
+        if (lastChapterId != null)
+          buildActionButton(
+            icon: Icons.history_rounded,
+            title: 'مطالعه له خپل وروستي ځای څخه جاري کړئ',
+            onTap: continueReading,
+          ),
+
+        if (lastChapterId != null)
+          const SizedBox(height: 10),
+
+        buildActionButton(
+          icon: Icons.search_rounded,
+          title: 'د کتاب لټون',
+          onTap: openSearch,
+        ),
+
+        const SizedBox(height: 10),
+
+        buildActionButton(
+          icon: Icons.bookmark_rounded,
+          title: 'نشانِ مطالعه',
+          onTap: openBookmarks,
+        ),
+
+        const SizedBox(height: 10),
+
+        buildActionButton(
+          icon: Icons.info_outline_rounded,
+          title: 'د کتاب پېژندنه',
+          onTap: openIntroduction,
+        ),
+
+        const SizedBox(height: 10),
+
+        buildActionButton(
+          icon: Icons.menu_book_rounded,
+          title: 'د کتاب لومړني معلومات',
+          onTap: openFrontMatter,
+        ),
+
+        const SizedBox(height: 25),
+
+        const Text(
+          'د کتاب برخې او بابونه',
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontFamily: 'BahijTitr',
+            color: highlightColor,
+            fontSize: 20,
+          ),
+        ),
+
+        const SizedBox(height: 13),
+
+        // د کتاب ټولې برخې
+        ...parts.map((part) {
+          final partTitle =
+              part['title']?.toString() ?? '';
+
+          final partChapters = chaptersForPart(part);
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 15),
+            padding: const EdgeInsets.all(13),
+            decoration: crystalDecoration(
+              highlighted: true,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  partTitle,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    fontFamily: 'BahijTitr',
+                    color: highlightColor,
+                    fontSize: 17,
                   ),
-                  title: Text(
-                    chapter['title'].toString(),
-                    style: const TextStyle(
-                      color: textColor,
-                      fontSize: 16,
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.arrow_back_ios_new,
-                    color: secondaryColor,
-                    size: 15,
-                  ),
-                  onTap: () => openChapter(
-                    Map<String, dynamic>.from(chapter),
-                  ),
-                );
-              }).toList(),
+                ),
+
+                const SizedBox(height: 12),
+
+                ...partChapters.map(buildChapterCard),
+              ],
             ),
           );
         }),
       ],
     );
   }
-}
 
-// Ø¯ Ù„ÙˆØ³ØªÙ„Ùˆ Ù¾Ø§Ú¼Ù‡
+  // ==========================================================
+  // د پاڼې جوړول
+  // ==========================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(appTitle),
+          actions: [
+            IconButton(
+              tooltip: 'لټون',
+              onPressed: openSearch,
+              icon: const Icon(Icons.search),
+            ),
+          ],
+        ),
+        body: isLoading
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: goldColor,
+                ),
+              )
+            : errorMessage != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'د کتاب په پرانیستلو کې ستونزه رامنځته شوه:\n$errorMessage',
+                        textDirection: TextDirection.rtl,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                  )
+                : buildBookHome(),
+      ),
+    );
+  }
+}
+// ============================================================
+// د مطالعې پاڼه
+// ============================================================
+
 class ReadingPage extends StatefulWidget {
   final Map<String, dynamic> chapter;
+  final List<Map<String, dynamic>> allChapters;
+  final List<dynamic> frontMatter;
   final double initialOffset;
+  final int? initialContentIndex;
 
   const ReadingPage({
     super.key,
     required this.chapter,
+    required this.allChapters,
+    this.frontMatter = const [],
     this.initialOffset = 0,
+    this.initialContentIndex,
   });
 
   @override
@@ -395,277 +730,1056 @@ class ReadingPage extends StatefulWidget {
 }
 
 class _ReadingPageState extends State<ReadingPage> {
-  late final ScrollController controller;
-  late final List<Map<String, dynamic>> content;
-  final Set<int> expandedQuickItems = <int>{};
+  final ScrollController scrollController = ScrollController();
+  final ScreenshotController screenshotController =
+      ScreenshotController();
+
+  final Map<int, GlobalKey> contentKeys = {};
+
+  List<dynamic> content = [];
+  List<int> displayIndices = [];
+
+  Set<String> bookmarks = {};
+  Set<String> studied = {};
+
+  final Set<int> expandedCards = {};
+
   Timer? saveTimer;
+
+  bool isSaving = false;
+  bool initialPositionRestored = false;
+
+  int get chapterId => toInt(widget.chapter['id']);
+
+  String get chapterTitle =>
+      widget.chapter['title']?.toString() ?? '';
 
   @override
   void initState() {
     super.initState();
-    content = (widget.chapter['content'] as List)
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
 
-    controller = ScrollController(
-      initialScrollOffset: widget.initialOffset,
-    );
-    controller.addListener(scheduleSavePosition);
+    final rawContent = widget.chapter['content'];
+
+    content = rawContent is List ? rawContent : [];
+
+    prepareDisplayIndices();
+    loadReadingSettings();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) savePosition();
+      restoreReadingPosition();
+    });
+
+    scrollController.addListener(onScroll);
+  }
+
+  // ==========================================================
+  // د کتاب د منځپانګې د ښودلو ترتیب
+  // ==========================================================
+
+  void prepareDisplayIndices() {
+    displayIndices.clear();
+
+    int i = 0;
+
+    while (i < content.length) {
+      final item = toStringMap(content[i]);
+      final type = item['type']?.toString() ?? '';
+
+      displayIndices.add(i);
+
+      if (type == 'question') {
+        i++;
+
+        // د یوې پوښتنې اړوند ټول مواد تر بلې پوښتنې پورې
+        while (i < content.length) {
+          final next = toStringMap(content[i]);
+          final nextType = next['type']?.toString() ?? '';
+
+          if (nextType == 'question') {
+            break;
+          }
+
+          i++;
+        }
+      } else {
+        i++;
+      }
+    }
+  }
+
+  GlobalKey keyForContent(int index) {
+    return contentKeys.putIfAbsent(
+      index,
+      () => GlobalKey(),
+    );
+  }
+
+  // ==========================================================
+  // محفوظې نښې او د مطالعې حالت
+  // ==========================================================
+
+  Future<void> loadReadingSettings() async {
+    final loadedBookmarks =
+        await loadStoredSet(bookmarksKey);
+
+    final loadedStudied =
+        await loadStoredSet(studiedKey);
+
+    if (!mounted) return;
+
+    setState(() {
+      bookmarks = loadedBookmarks;
+      studied = loadedStudied;
     });
   }
 
-  void scheduleSavePosition() {
-    saveTimer?.cancel();
-    saveTimer = Timer(
-      const Duration(milliseconds: 400),
-      savePosition,
+  Future<void> toggleBookmark(int index) async {
+    final key = questionStorageKey(chapterId, index);
+
+    setState(() {
+      if (bookmarks.contains(key)) {
+        bookmarks.remove(key);
+      } else {
+        bookmarks.add(key);
+      }
+    });
+
+    await saveStoredSet(bookmarksKey, bookmarks);
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          bookmarks.contains(key)
+              ? 'د مطالعې نښه خوندي شوه.'
+              : 'د مطالعې نښه لرې شوه.',
+          textDirection: TextDirection.rtl,
+        ),
+      ),
     );
   }
 
-  Future<void> savePosition() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(
-      'lastChapterId',
-      widget.chapter['id'] as int,
+  Future<void> toggleStudied(int index) async {
+    final key = questionStorageKey(chapterId, index);
+
+    setState(() {
+      if (studied.contains(key)) {
+        studied.remove(key);
+      } else {
+        studied.add(key);
+      }
+    });
+
+    await saveStoredSet(studiedKey, studied);
+  }
+
+  // ==========================================================
+  // د مطالعې وروستی ځای خوندي کول
+  // ==========================================================
+
+  void onScroll() {
+    if (isSaving) return;
+
+    saveTimer?.cancel();
+
+    saveTimer = Timer(
+      const Duration(milliseconds: 500),
+      saveReadingPosition,
+    );
+  }
+
+  Future<void> saveReadingPosition() async {
+    if (!scrollController.hasClients) return;
+
+    isSaving = true;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      await prefs.setInt(lastChapterKey, chapterId);
+
+      await prefs.setDouble(
+        lastOffsetKey,
+        scrollController.offset,
+      );
+    } catch (_) {
+      // د خوندي کولو تېروتنه په خاموشۍ سره پرېږدو
+    }
+
+    isSaving = false;
+  }
+
+  void restoreReadingPosition() {
+    if (!mounted || !scrollController.hasClients) return;
+
+    if (initialPositionRestored) return;
+
+    initialPositionRestored = true;
+
+    // که د سرچ له لارې راغلی وي، مستقیم اړوند کارت ته ځي.
+    if (widget.initialContentIndex != null) {
+      final targetKey = keyForContent(
+        widget.initialContentIndex!,
+      );
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final targetContext = targetKey.currentContext;
+
+        if (targetContext != null) {
+          Scrollable.ensureVisible(
+            targetContext,
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeInOut,
+            alignment: 0.08,
+          );
+        }
+      });
+
+      return;
+    }
+
+    // که د وروستي مطالعې له لارې راغلی وي.
+    final maxExtent =
+        scrollController.position.maxScrollExtent;
+
+    final targetOffset = widget.initialOffset
+        .clamp(0.0, maxExtent)
+        .toDouble();
+
+    scrollController.jumpTo(targetOffset);
+  }
+
+  // ==========================================================
+  // د متن ترلاسه کول
+  // ==========================================================
+
+  String itemText(dynamic rawItem) {
+    final item = toStringMap(rawItem);
+
+    return item['text']?.toString() ??
+        item['content']?.toString() ??
+        item['title']?.toString() ??
+        '';
+  }
+
+  // ==========================================================
+  // د متن کاپي کول
+  // ==========================================================
+
+  Future<void> copyQuestionAnswer(
+    String question,
+    String answer,
+  ) async {
+    final text = '$question\n\n$answer';
+
+    await Clipboard.setData(
+      ClipboardData(text: text),
     );
 
-    if (controller.hasClients) {
-      await prefs.setDouble('lastOffset', controller.offset);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'پوښتنه او ځواب کاپي شول.',
+          textDirection: TextDirection.rtl,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د پوښتنې او ځواب انځور جوړول
+  // ==========================================================
+
+  Widget buildShareImage(
+    String question,
+    String answer,
+  ) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        color: const Color(0xFF102A24),
+        child: Container(
+          width: 900,
+          padding: const EdgeInsets.all(38),
+          decoration: BoxDecoration(
+            color: const Color(0xFF102A24),
+            border: Border.all(
+              color: goldColor,
+              width: 4,
+            ),
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                appTitle,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'BahijTitr',
+                  color: highlightColor,
+                  fontSize: 36,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              const Text(
+                authorName,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  color: secondaryColor,
+                  fontSize: 23,
+                ),
+              ),
+
+              const SizedBox(height: 25),
+
+              Container(
+                height: 2,
+                color: goldColor,
+              ),
+
+              const SizedBox(height: 28),
+
+              const Text(
+                'پوښتنه',
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'BahijTitr',
+                  color: highlightColor,
+                  fontSize: 27,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Text(
+                question,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.justify,
+                style: const TextStyle(
+                  color: textColor,
+                  fontSize: 25,
+                  height: 1.9,
+                ),
+              ),
+
+              const SizedBox(height: 25),
+
+              const Text(
+                'ځواب',
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'BahijTitr',
+                  color: highlightColor,
+                  fontSize: 27,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Text(
+                answer,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.justify,
+                style: const TextStyle(
+                  color: textColor,
+                  fontSize: 24,
+                  height: 1.9,
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              Container(
+                height: 2,
+                color: goldColor,
+              ),
+
+              const SizedBox(height: 15),
+
+              const Text(
+                appTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: secondaryColor,
+                  fontSize: 19,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // انځور جوړول، شریکول او ګالري ته خوندي کول
+  // ==========================================================
+
+  Future<String?> createQuestionImage(
+    String question,
+    String answer,
+  ) async {
+    final bytes = await screenshotController.captureFromWidget(
+      buildShareImage(question, answer),
+      pixelRatio: 2.0,
+    );
+
+    final directory = await getTemporaryDirectory();
+
+    final file = File(
+      '${directory.path}/aqeedah_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
+
+    await file.writeAsBytes(bytes);
+
+    return file.path;
+  }
+
+  Future<void> shareQuestionImage(
+    String question,
+    String answer,
+  ) async {
+    try {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'انځور جوړېږي...',
+            textDirection: TextDirection.rtl,
+          ),
+        ),
+      );
+
+      final path = await createQuestionImage(
+        question,
+        answer,
+      );
+
+      if (path == null) return;
+
+      await Share.shareXFiles(
+        [XFile(path)],
+        text: appTitle,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'د انځور په شریکولو کې ستونزه: $e',
+            textDirection: TextDirection.rtl,
+          ),
+        ),
+      );
     }
+  }
+
+  Future<void> saveQuestionImage(
+    String question,
+    String answer,
+  ) async {
+    try {
+      final path = await createQuestionImage(
+        question,
+        answer,
+      );
+
+      if (path == null) return;
+
+      await Gal.putImage(path);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'انځور ګالري ته خوندي شو.',
+            textDirection: TextDirection.rtl,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'انځور خوندي نه شو: $e',
+            textDirection: TextDirection.rtl,
+          ),
+        ),
+      );
+    }
+  }
+
+  // ==========================================================
+  // د متن ډولونه
+  // ==========================================================
+
+  Widget buildExplanationItem(dynamic rawItem) {
+    final item = toStringMap(rawItem);
+
+    final type = item['type']?.toString() ?? '';
+    final text = itemText(item);
+
+    if (text.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final isNumbered = type == 'numbered_item';
+    final isHeading = type == 'heading' ||
+        type == 'subheading';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFF142F28),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isHeading
+              ? goldColor.withOpacity(0.7)
+              : borderColor.withOpacity(0.6),
+        ),
+      ),
+      child: Text(
+        text,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.justify,
+        style: TextStyle(
+          fontFamily: isHeading ? 'BahijTitr' : 'BahijZar',
+          fontSize: isHeading ? 16 : 15,
+          height: 1.8,
+          color: isHeading ? highlightColor : secondaryColor,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د پوښتنې کارت
+  // ==========================================================
+
+  Widget buildQuestionCard(int index) {
+    final questionItem = toStringMap(content[index]);
+
+    final question = itemText(questionItem);
+
+    String answer = '';
+    final List<dynamic> explanations = [];
+
+    int nextIndex = index + 1;
+
+    while (nextIndex < content.length) {
+      final item = toStringMap(content[nextIndex]);
+
+      final type = item['type']?.toString() ?? '';
+
+      if (type == 'question') {
+        break;
+      }
+
+      if (type == 'answer') {
+        if (answer.isEmpty) {
+          answer = itemText(item);
+        } else {
+          explanations.add(item);
+        }
+      } else {
+        explanations.add(item);
+      }
+
+      nextIndex++;
+    }
+
+    final key = questionStorageKey(chapterId, index);
+
+    final isBookmarked = bookmarks.contains(key);
+    final isStudied = studied.contains(key);
+    final isExpanded = expandedCards.contains(index);
+
+    return Container(
+      key: keyForContent(index),
+      margin: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.all(14),
+      decoration: crystalDecoration(
+        highlighted: isExpanded,
+        studied: isStudied,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // پوښتنه
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.help_outline_rounded,
+                color: goldColor,
+                size: 23,
+              ),
+
+              const SizedBox(width: 9),
+
+              Expanded(
+                child: Text(
+                  question,
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.justify,
+                  style: const TextStyle(
+                    fontFamily: 'BahijTitr',
+                    color: highlightColor,
+                    fontSize: 17,
+                    height: 1.9,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // د کنټرول تڼۍ
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'کاپي',
+                onPressed: () {
+                  copyQuestionAnswer(
+                    question,
+                    answer,
+                  );
+                },
+                icon: const Icon(
+                  Icons.copy_rounded,
+                  color: secondaryColor,
+                ),
+              ),
+
+              IconButton(
+                tooltip: 'د انځور شریکول',
+                onPressed: () {
+                  shareQuestionImage(
+                    question,
+                    answer,
+                  );
+                },
+                icon: const Icon(
+                  Icons.share_rounded,
+                  color: goldColor,
+                ),
+              ),
+
+              IconButton(
+                tooltip: 'ګالري ته خوندي کول',
+                onPressed: () {
+                  saveQuestionImage(
+                    question,
+                    answer,
+                  );
+                },
+                icon: const Icon(
+                  Icons.save_alt_rounded,
+                  color: goldColor,
+                ),
+              ),
+
+              IconButton(
+                tooltip: 'نشانِ مطالعه',
+                onPressed: () => toggleBookmark(index),
+                icon: Icon(
+                  isBookmarked
+                      ? Icons.bookmark
+                      : Icons.bookmark_border,
+                  color: isBookmarked
+                      ? highlightColor
+                      : secondaryColor,
+                ),
+              ),
+
+              const Spacer(),
+
+              IconButton(
+                tooltip: 'مطالعه شوې',
+                onPressed: () => toggleStudied(index),
+                icon: Icon(
+                  isStudied
+                      ? Icons.check_circle
+                      : Icons.check_circle_outline,
+                  color: isStudied
+                      ? goldColor
+                      : secondaryColor,
+                ),
+              ),
+            ],
+          ),
+
+          // ځواب او تشریحات
+          if (isExpanded) ...[
+            const Divider(
+              color: borderColor,
+              height: 22,
+            ),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: const Color(0xFF203F34),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: goldColor.withOpacity(0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'ځواب',
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      fontFamily: 'BahijTitr',
+                      color: highlightColor,
+                      fontSize: 17,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    answer,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.justify,
+                    style: const TextStyle(
+                      color: textColor,
+                      fontSize: 15,
+                      height: 2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // تشریح له ځواب څخه جلا بڼه لري
+            ...explanations.map(buildExplanationItem),
+          ],
+
+          const SizedBox(height: 5),
+
+          // یوازې د غشی تڼۍ
+          Center(
+            child: IconButton(
+              tooltip: 'ځواب او تشریح ښکاره کړئ',
+              onPressed: () {
+                setState(() {
+                  if (isExpanded) {
+                    expandedCards.remove(index);
+                  } else {
+                    expandedCards.add(index);
+                  }
+                });
+              },
+              icon: AnimatedRotation(
+                turns: isExpanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 250),
+                child: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: goldColor,
+                  size: 30,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================
+  // هغه عبارتونه چې له پوښتنې مخکې وي
+  // ==========================================================
+
+  Widget buildNormalContent(int index) {
+    final item = toStringMap(content[index]);
+
+    final text = itemText(item);
+
+    if (text.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      key: keyForContent(index),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: crystalDecoration(),
+      child: Text(
+        text,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.justify,
+        style: const TextStyle(
+          color: textColor,
+          fontSize: 15,
+          height: 2,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د مطالعې د پاڼې مینو
+  // ==========================================================
+
+  Widget buildReadingDrawer() {
+    return Drawer(
+      backgroundColor: backgroundColor,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                appTitle,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'BahijTitr',
+                  color: highlightColor,
+                  fontSize: 22,
+                ),
+              ),
+            ),
+
+            const Divider(color: borderColor),
+
+            ListTile(
+              leading: const Icon(
+                Icons.home,
+                color: goldColor,
+              ),
+              title: const Text('کور پاڼه'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pop(context);
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(
+                Icons.search,
+                color: goldColor,
+              ),
+              title: const Text('د کتاب لټون'),
+              onTap: () {
+                Navigator.pop(context);
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SearchPage(
+                      chapters: widget.allChapters,
+                      bookData: {
+                        'chapters': widget.allChapters,
+                      },
+                      selectedChapterId: chapterId,
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(
+                Icons.bookmark,
+                color: goldColor,
+              ),
+              title: const Text('نشانِ مطالعه'),
+              onTap: () {
+                Navigator.pop(context);
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BookmarksPage(
+                      chapters: widget.allChapters,
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(
+                Icons.menu_book,
+                color: goldColor,
+              ),
+              title: const Text('د کتاب لومړني معلومات'),
+              onTap: () {
+                Navigator.pop(context);
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FrontMatterPage(
+                      frontMatter: widget.frontMatter,
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(
+                Icons.info_outline,
+                color: goldColor,
+              ),
+              title: const Text('د کتاب پېژندنه'),
+              onTap: () {
+                Navigator.pop(context);
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const IntroductionPage(),
+                  ),
+                );
+              },
+            ),
+
+            const Divider(color: borderColor),
+
+            ListTile(
+              leading: const Icon(
+                Icons.share,
+                color: goldColor,
+              ),
+              title: const Text('د اپلېکېشن شریکول'),
+              onTap: () {
+                Navigator.pop(context);
+
+                Share.share(
+                  '$appTitle\n$authorName',
+                );
+              },
+            ),
+
+            ListTile(
+              leading: const Icon(
+                Icons.exit_to_app,
+                color: goldColor,
+              ),
+              title: const Text('له اپلېکېشن څخه وتل'),
+              onTap: () {
+                SystemNavigator.pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د مطالعې اصلي پاڼه
+  // ==========================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        drawer: buildReadingDrawer(),
+
+        appBar: AppBar(
+          title: Text(
+            chapterTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'لټون',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SearchPage(
+                      chapters: widget.allChapters,
+                      bookData: {
+                        'chapters': widget.allChapters,
+                      },
+                      selectedChapterId: chapterId,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.search),
+            ),
+          ],
+        ),
+
+        body: ListView.builder(
+          controller: scrollController,
+          padding: const EdgeInsets.all(14),
+          itemCount: displayIndices.length,
+          itemBuilder: (context, position) {
+            final index = displayIndices[position];
+
+            final item = toStringMap(content[index]);
+
+            if (item['type'] == 'question') {
+              return buildQuestionCard(index);
+            }
+
+            return buildNormalContent(index);
+          },
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
     saveTimer?.cancel();
 
-    if (controller.hasClients) {
-      final offset = controller.offset;
-      SharedPreferences.getInstance().then((prefs) async {
-        await prefs.setInt(
-          'lastChapterId',
-          widget.chapter['id'] as int,
-        );
-        await prefs.setDouble('lastOffset', offset);
-      });
+    if (scrollController.hasClients) {
+      saveReadingPosition();
     }
 
-    controller.removeListener(scheduleSavePosition);
-    controller.dispose();
+    scrollController.removeListener(onScroll);
+    scrollController.dispose();
+
     super.dispose();
-  }
-
-  Future<void> copyText(String question, String answer) async {
-    await Clipboard.setData(
-      ClipboardData(text: '$question\n\n$answer'),
-    );
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ú©Ø§Ù¾ÙŠ Ø´Ùˆ.'),
-        backgroundColor: cardColor,
-      ),
-    );
-  }
-
-  Widget questionAnswerCard(
-    String question,
-    String answer,
-    int itemIndex,
-  ) {
-    final isExpanded = expandedQuickItems.contains(itemIndex);
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(17),
-      decoration: crystalDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            question,
-            textAlign: TextAlign.justify,
-            style: const TextStyle(
-              fontFamily: 'BahijZar',
-              fontSize: 19,
-              height: 2,
-              fontWeight: FontWeight.bold,
-              color: lightGold,
-            ),
-          ),
-          if (isExpanded) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(color: goldColor),
-            ),
-            Text(
-              answer,
-              textAlign: TextAlign.justify,
-              style: const TextStyle(
-                fontFamily: 'BahijZar',
-                fontSize: 18,
-                height: 2,
-                color: textColor,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: lightGold,
-                  side: const BorderSide(color: goldColor),
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () {
-                  setState(() {
-                    if (isExpanded) {
-                      expandedQuickItems.remove(itemIndex);
-                    } else {
-                      expandedQuickItems.add(itemIndex);
-                    }
-                  });
-                },
-                icon: Icon(
-                  isExpanded
-                      ? Icons.visibility_off_outlined
-                      : Icons.flash_on_rounded,
-                  size: 18,
-                ),
-                label: Text(isExpanded ? 'Ø¨Ù†Ø¯ÙˆÙ„' : 'Ú†Ù¼Ú©'),
-              ),
-              IconButton(
-                tooltip: 'Ú©Ø§Ù¾ÙŠ',
-                icon: const Icon(
-                  Icons.copy_rounded,
-                  color: goldColor,
-                ),
-                onPressed: () => copyText(question, answer),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget otherContentCard(Map<String, dynamic> item) {
-    final type = item['type']?.toString() ?? '';
-    final text = item['text']?.toString() ?? '';
-
-    if (type == 'blank' || text.trim().isEmpty) {
-      return const SizedBox(height: 12);
-    }
-
-    Color color = textColor;
-    double size = 18;
-
-    if (type == 'numbered_item') {
-      color = lightGold;
-      size = 18;
-    } else if (type == 'evidence_or_explanation') {
-      color = secondaryColor;
-      size = 17;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
-      child: Text(
-        text,
-        textAlign: TextAlign.justify,
-        style: TextStyle(
-          fontFamily: 'BahijZar',
-          fontSize: size,
-          height: 2,
-          color: color,
-        ),
-      ),
-    );
-  }
-
-  List<Widget> buildContent() {
-    final widgets = <Widget>[];
-
-    for (int i = 0; i < content.length; i++) {
-      final item = content[i];
-      final type = item['type']?.toString() ?? '';
-
-      if (type == 'question' &&
-          i + 1 < content.length &&
-          content[i + 1]['type'] == 'answer') {
-        widgets.add(
-          questionAnswerCard(
-            item['text']?.toString() ?? '',
-            content[i + 1]['text']?.toString() ?? '',
-            i,
-          ),
-        );
-        i++;
-      } else {
-        widgets.add(otherContentCard(item));
-      }
-    }
-
-    return widgets;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.chapter['title'].toString(),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontFamily: 'BahijTitr',
-            fontSize: 18,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Ù„Ù¼ÙˆÙ†',
-            icon: const Icon(Icons.search, color: goldColor),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SearchPage(
-                    bookData: {
-                      'chapters': [widget.chapter],
-                    },
-                    initialChapterId: widget.chapter['id'] as int,
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: ListView(
-        controller: controller,
-        padding: const EdgeInsets.all(16),
-        children: buildContent(),
-      ),
-    );
   }
 }
 
-// Ø¯ Ú©ØªØ§Ø¨ Ù„Ù¼ÙˆÙ†: Ù¼ÙˆÙ„ Ú©ØªØ§Ø¨ ÛŒØ§ ÚØ§Ù†Ú«Ú“ÛŒ Ø¨Ø§Ø¨
+// ============================================================
+// د کتاب د لټون پاڼه
+// ============================================================
+
 class SearchPage extends StatefulWidget {
+  final List<Map<String, dynamic>> chapters;
   final Map<String, dynamic> bookData;
-  final int? initialChapterId;
+  final int? selectedChapterId;
 
   const SearchPage({
     super.key,
+    required this.chapters,
     required this.bookData,
-    this.initialChapterId,
+    this.selectedChapterId,
   });
 
   @override
@@ -673,61 +1787,390 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final TextEditingController searchController = TextEditingController();
-  List<Map<String, dynamic>> results = [];
+  final TextEditingController searchController =
+      TextEditingController();
+
   String searchScope = 'all';
+
   int? selectedChapterId;
 
-  List<Map<String, dynamic>> get chapters {
-    return (widget.bookData['chapters'] as List)
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-  }
+  List<Map<String, dynamic>> results = [];
+
+  bool hasSearched = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialChapterId != null) {
+
+    selectedChapterId = widget.selectedChapterId;
+
+    if (widget.selectedChapterId != null) {
       searchScope = 'chapter';
-      selectedChapterId = widget.initialChapterId;
     }
   }
 
-  void search() {
-    final query = searchController.text.trim().toLowerCase();
-    final found = <Map<String, dynamic>>[];
+  String getItemText(dynamic rawItem) {
+    final item = toStringMap(rawItem);
 
-    if (query.isNotEmpty) {
-      final selectedChapters = searchScope == 'all'
-          ? chapters
-          : chapters
-              .where((chapter) => chapter['id'] == selectedChapterId)
-              .toList();
+    return item['text']?.toString() ??
+        item['content']?.toString() ??
+        item['title']?.toString() ??
+        '';
+  }
 
-      for (final chapter in selectedChapters) {
-        final items = chapter['content'] as List;
-        for (final item in items) {
-          final text = item['text']?.toString() ?? '';
-          if (text.toLowerCase().contains(query)) {
-            found.add({
-              'chapter': chapter,
-              'text': text,
-            });
-          }
-        }
+  // ==========================================================
+  // د نتیجې لپاره د اړوندې پوښتنې موندل
+  // ==========================================================
+
+  int findQuestionIndex(
+    List<dynamic> content,
+    int contentIndex,
+  ) {
+    for (int i = contentIndex; i >= 0; i--) {
+      final item = toStringMap(content[i]);
+
+      if (item['type'] == 'question') {
+        return i;
       }
     }
 
-    setState(() => results = found);
+    return contentIndex;
   }
 
-  void changeScope(String? value) {
-    if (value == null) return;
+  // ==========================================================
+  // د کتاب په منځپانګه کې لټون
+  // ==========================================================
+
+  void performSearch() {
+    final query = normalizeSearchText(
+      searchController.text,
+    );
+
+    if (query.isEmpty) {
+      setState(() {
+        results = [];
+        hasSearched = false;
+      });
+      return;
+    }
+
+    final List<Map<String, dynamic>> found = [];
+
+    for (final chapter in widget.chapters) {
+      final chapterId = toInt(chapter['id']);
+
+      if (searchScope == 'chapter' &&
+          chapterId != selectedChapterId) {
+        continue;
+      }
+
+      final rawContent = chapter['content'];
+
+      if (rawContent is! List) continue;
+
+      for (int i = 0; i < rawContent.length; i++) {
+        final item = toStringMap(rawContent[i]);
+
+        final text = getItemText(item);
+
+        if (text.isEmpty) continue;
+
+        final normalizedText = normalizeSearchText(text);
+
+        if (!normalizedText.contains(query)) {
+          continue;
+        }
+
+        final questionIndex = findQuestionIndex(
+          rawContent,
+          i,
+        );
+
+        found.add({
+          'chapter': chapter,
+          'chapterId': chapterId,
+          'chapterTitle': chapter['title']?.toString() ?? '',
+          'text': text,
+          'contentIndex': i,
+          'questionIndex': questionIndex,
+          'type': item['type']?.toString() ?? '',
+        });
+      }
+    }
+
     setState(() {
-      searchScope = value;
-      results = [];
+      results = found;
+      hasSearched = true;
     });
-    search();
+  }
+
+  // ==========================================================
+  // د لټون د نتیجې پرانیستل
+  // ==========================================================
+
+  void openResult(Map<String, dynamic> result) {
+    final chapter = toStringMap(result['chapter']);
+
+    final questionIndex = toInt(
+      result['questionIndex'],
+    );
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReadingPage(
+          chapter: chapter,
+          allChapters: widget.chapters,
+          initialContentIndex: questionIndex,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د نتیجې کارت
+  // ==========================================================
+
+  Widget buildResultCard(
+    Map<String, dynamic> result,
+  ) {
+    return InkWell(
+      onTap: () => openResult(result),
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: crystalDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.menu_book_rounded,
+                  color: goldColor,
+                  size: 19,
+                ),
+
+                const SizedBox(width: 8),
+
+                Expanded(
+                  child: Text(
+                    result['chapterTitle']?.toString() ?? '',
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                      color: highlightColor,
+                      fontFamily: 'BahijTitr',
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+
+                const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: goldColor,
+                  size: 14,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 10),
+
+            Text(
+              result['text']?.toString() ?? '',
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.justify,
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: textColor,
+                fontSize: 15,
+                height: 1.9,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            Text(
+              'د خلاصولو لپاره دلته کلیک وکړئ',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: secondaryColor.withOpacity(0.8),
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د لټون پاڼه
+  // ==========================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('د کتاب لټون'),
+        ),
+
+        body: ListView(
+          padding: const EdgeInsets.all(15),
+          children: [
+            TextField(
+              controller: searchController,
+              textDirection: TextDirection.rtl,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => performSearch(),
+              decoration: InputDecoration(
+                hintText: 'پوښتنه یا عبارت ولټوئ...',
+                hintTextDirection: TextDirection.rtl,
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: goldColor,
+                ),
+                filled: true,
+                fillColor: cardColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: borderColor,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: borderColor,
+                  ),
+                ),
+              ),
+              onChanged: (_) => performSearch(),
+            ),
+
+            const SizedBox(height: 15),
+
+            const Text(
+              'د لټون ساحه',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: highlightColor,
+                fontFamily: 'BahijTitr',
+                fontSize: 16,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            DropdownButtonFormField<String>(
+              value: searchScope,
+              dropdownColor: cardColor,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: cardColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'all',
+                  child: Text('ټول کتاب'),
+                ),
+                DropdownMenuItem(
+                  value: 'chapter',
+                  child: Text('ځانګړی باب'),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  searchScope = value ?? 'all';
+                });
+
+                performSearch();
+              },
+            ),
+
+            if (searchScope == 'chapter') ...[
+              const SizedBox(height: 12),
+
+              DropdownButtonFormField<int>(
+                value: selectedChapterId,
+                isExpanded: true,
+                dropdownColor: cardColor,
+                decoration: InputDecoration(
+                  labelText: 'باب وټاکئ',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: widget.chapters.map((chapter) {
+                  return DropdownMenuItem<int>(
+                    value: toInt(chapter['id']),
+                    child: Text(
+                      chapter['title']?.toString() ?? '',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  setState(() {
+                    selectedChapterId = value;
+                  });
+
+                  performSearch();
+                },
+              ),
+            ],
+
+            const SizedBox(height: 20),
+
+            if (hasSearched) ...[
+              Text(
+                'د لټون پایلې: ${results.length}',
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(
+                  color: highlightColor,
+                  fontFamily: 'BahijTitr',
+                  fontSize: 17,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              if (results.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'ستاسې د لټون مطابق څه ونه موندل شول.',
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: secondaryColor,
+                    ),
+                  ),
+                ),
+
+              ...results.map(buildResultCard),
+            ] else
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'د لټون پایلې دلته ښکاري.',
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: secondaryColor,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -735,249 +2178,489 @@ class _SearchPageState extends State<SearchPage> {
     searchController.dispose();
     super.dispose();
   }
+}
+// ============================================================
+// د نشانِ مطالعې پاڼه
+// ============================================================
+
+class BookmarksPage extends StatefulWidget {
+  final List<Map<String, dynamic>> chapters;
+
+  const BookmarksPage({
+    super.key,
+    required this.chapters,
+  });
+
+  @override
+  State<BookmarksPage> createState() => _BookmarksPageState();
+}
+
+class _BookmarksPageState extends State<BookmarksPage> {
+  Set<String> bookmarks = {};
+  bool isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    loadBookmarks();
+  }
+
+  Future<void> loadBookmarks() async {
+    final saved = await loadStoredSet(bookmarksKey);
+
+    if (!mounted) return;
+
+    setState(() {
+      bookmarks = saved;
+      isLoading = false;
+    });
+  }
+
+  // ==========================================================
+  // د نښې اړوند باب او پوښتنه پیدا کول
+  // ==========================================================
+
+  Map<String, dynamic>? findBookmark(String savedKey) {
+    final parts = savedKey.split('_');
+
+    if (parts.length != 2) return null;
+
+    final chapterId = int.tryParse(parts[0]);
+    final itemIndex = int.tryParse(parts[1]);
+
+    if (chapterId == null || itemIndex == null) {
+      return null;
+    }
+
+    for (final chapter in widget.chapters) {
+      if (toInt(chapter['id']) != chapterId) {
+        continue;
+      }
+
+      final rawContent = chapter['content'];
+
+      if (rawContent is! List ||
+          itemIndex < 0 ||
+          itemIndex >= rawContent.length) {
+        return null;
+      }
+
+      final item = toStringMap(rawContent[itemIndex]);
+
+      return {
+        'chapter': chapter,
+        'chapterId': chapterId,
+        'itemIndex': itemIndex,
+        'text': item['text']?.toString() ??
+            item['content']?.toString() ??
+            '',
+      };
+    }
+
+    return null;
+  }
+
+  // ==========================================================
+  // د نښې لرې کول
+  // ==========================================================
+
+  Future<void> removeBookmark(String key) async {
+    setState(() {
+      bookmarks.remove(key);
+    });
+
+    await saveStoredSet(bookmarksKey, bookmarks);
+  }
+
+  // ==========================================================
+  // د نښې اړوند ځای ته تلل
+  // ==========================================================
+
+  void openBookmark(Map<String, dynamic> bookmark) {
+    final chapter = toStringMap(bookmark['chapter']);
+
+    final index = toInt(bookmark['itemIndex']);
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReadingPage(
+          chapter: chapter,
+          allChapters: widget.chapters,
+          initialContentIndex: index,
+        ),
+      ),
+    );
+  }
+
+  // ==========================================================
+  // د نښې کارت
+  // ==========================================================
+
+  Widget buildBookmarkCard(String key) {
+    final bookmark = findBookmark(key);
+
+    if (bookmark == null) {
+      return const SizedBox.shrink();
+    }
+
+    return InkWell(
+      onTap: () => openBookmark(bookmark),
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: crystalDecoration(),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.bookmark,
+              color: goldColor,
+              size: 25,
+            ),
+
+            const SizedBox(width: 12),
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    toStringMap(bookmark['chapter'])['title']
+                            ?.toString() ??
+                        '',
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                      fontFamily: 'BahijTitr',
+                      color: highlightColor,
+                      fontSize: 16,
+                    ),
+                  ),
+
+                  const SizedBox(height: 7),
+
+                  Text(
+                    bookmark['text']?.toString() ?? '',
+                    textDirection: TextDirection.rtl,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: textColor,
+                      fontSize: 14,
+                      height: 1.8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            IconButton(
+              tooltip: 'نښه لرې کړئ',
+              onPressed: () => removeBookmark(key),
+              icon: const Icon(
+                Icons.bookmark_remove_outlined,
+                color: secondaryColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ø¯ Ú©ØªØ§Ø¨ Ù„Ù¼ÙˆÙ†')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                DropdownButtonFormField<String>(
-                  value: searchScope,
-                  decoration: const InputDecoration(
-                    labelText: 'Ø¯ Ù„Ù¼ÙˆÙ† Ø³Ø§Ø­Ù‡',
-                    labelStyle: TextStyle(color: lightGold),
-                  ),
-                  dropdownColor: cardColor,
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'all',
-                      child: Text('Ù¼ÙˆÙ„Ù‡ Ú©ØªØ§Ø¨'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'chapter',
-                      child: Text('ÚØ§Ù†Ú«Ú“ÛŒ Ø¨Ø§Ø¨'),
-                    ),
-                  ],
-                  onChanged: changeScope,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('نشانِ مطالعه'),
+        ),
+        body: isLoading
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: goldColor,
                 ),
-                if (searchScope == 'chapter') ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    value: chapters.any(
-                      (chapter) =>
-                          chapter['id'] == selectedChapterId,
-                    )
-                        ? selectedChapterId
-                        : null,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Ø¨Ø§Ø¨ ÙˆÙ¼Ø§Ú©Ø¦',
-                      labelStyle: TextStyle(color: lightGold),
-                    ),
-                    dropdownColor: cardColor,
-                    items: chapters.map((chapter) {
-                      return DropdownMenuItem<int>(
-                        value: chapter['id'] as int,
-                        child: Text(
-                          chapter['title'].toString(),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedChapterId = value;
-                        results = [];
-                      });
-                      search();
-                    },
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: searchController,
-                  onChanged: (_) => search(),
-                  decoration: InputDecoration(
-                    hintText: 'Ù¾ÙˆÚšØªÙ†Ù‡ ÛŒØ§ ÚÙˆØ§Ø¨ ÙˆÙ„Ù¼ÙˆØ¦...',
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      color: goldColor,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: const Icon(
-                        Icons.clear,
+              )
+            : bookmarks.isEmpty
+                ? const Center(
+                    child: Text(
+                      'تر اوسه مو د مطالعې کومه نښه نه ده ساتلې.',
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
                         color: secondaryColor,
+                        fontSize: 15,
                       ),
-                      onPressed: () {
-                        searchController.clear();
-                        search();
-                      },
                     ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(15),
+                    children: [
+                      Text(
+                        'ستاسې خوندي شوې نښې: ${bookmarks.length}',
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(
+                          fontFamily: 'BahijTitr',
+                          color: highlightColor,
+                          fontSize: 17,
+                        ),
+                      ),
+
+                      const SizedBox(height: 15),
+
+                      ...bookmarks.map(buildBookmarkCard),
+                    ],
+                  ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// د کتاب د لومړنیو معلوماتو پاڼه
+// ============================================================
+
+class FrontMatterPage extends StatelessWidget {
+  final List<dynamic> frontMatter;
+
+  const FrontMatterPage({
+    super.key,
+    required this.frontMatter,
+  });
+
+  // ==========================================================
+  // د معلوماتو متن ترلاسه کول
+  // ==========================================================
+
+  String getText(dynamic value) {
+    if (value is String) {
+      return value;
+    }
+
+    if (value is Map) {
+      final item = toStringMap(value);
+
+      return item['text']?.toString() ??
+          item['content']?.toString() ??
+          item['title']?.toString() ??
+          '';
+    }
+
+    return value?.toString() ?? '';
+  }
+
+  // ==========================================================
+  // د معلوماتو کارت
+  // ==========================================================
+
+  Widget buildFrontMatterItem(dynamic item) {
+    final text = getText(item);
+
+    if (text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final map = toStringMap(item);
+
+    final type = map['type']?.toString() ?? '';
+
+    final isHeading = type == 'heading' ||
+        type == 'title' ||
+        type == 'subheading';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(15),
+      decoration: crystalDecoration(
+        highlighted: isHeading,
+      ),
+      child: Text(
+        text,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.justify,
+        style: TextStyle(
+          fontFamily: isHeading ? 'BahijTitr' : 'BahijZar',
+          color: isHeading ? highlightColor : textColor,
+          fontSize: isHeading ? 18 : 15,
+          height: 2,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('د کتاب لومړني معلومات'),
+        ),
+        body: frontMatter.isEmpty
+            ? const Center(
+                child: Text(
+                  'د کتاب لومړني معلومات نشته.',
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                    color: secondaryColor,
+                  ),
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(15),
+                children: [
+                  ...frontMatter.map(buildFrontMatterItem),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// د کتاب د پېژندنې پاڼه
+// ============================================================
+
+class IntroductionPage extends StatelessWidget {
+  const IntroductionPage({super.key});
+
+  // ==========================================================
+  // د معلوماتو قطار
+  // ==========================================================
+
+  Widget buildInformationRow({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: crystalDecoration(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: goldColor,
+            size: 24,
+          ),
+
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    color: highlightColor,
+                    fontFamily: 'BahijTitr',
+                    fontSize: 15,
+                  ),
+                ),
+
+                const SizedBox(height: 5),
+
+                Text(
+                  value,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(
+                    color: textColor,
+                    fontSize: 15,
+                    height: 1.8,
                   ),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: results.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Ø¯ Ù„Ù¼ÙˆÙ† Ù¾Ø§ÛŒÙ„Û Ø¯Ù„ØªÙ‡ ÚšÚ©Ø§Ø±ÙŠ.',
-                      style: TextStyle(color: secondaryColor),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: results.length,
-                    itemBuilder: (_, index) {
-                      final result = results[index];
-                      return Card(
-                        color: cardColor,
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: ListTile(
-                          title: Text(
-                            result['chapter']['title'].toString(),
-                            style: const TextStyle(color: lightGold),
-                          ),
-                          subtitle: Text(
-                            result['text'].toString(),
-                            maxLines: 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: textColor),
-                          ),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ReadingPage(
-                                  chapter: Map<String, dynamic>.from(
-                                    result['chapter'],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-          ),
         ],
       ),
     );
   }
-}
 
-// Ø¯ Ú©ØªØ§Ø¨ Ø¯ Ù„ÙˆÙ…Ú“Ù†ÛŒÙˆ Ù…Ø·Ø§Ù„Ø¨Ùˆ Ù¾Ø§Ú¼Ù‡
-class FrontMatterPage extends StatelessWidget {
-  final List items;
-
-  const FrontMatterPage({
-    super.key,
-    required this.items,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ø¯ Ú©ØªØ§Ø¨ Ù„ÙˆÙ…Ú“Ù†ÙŠ Ù…Ø·Ø§Ù„Ø¨')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: items.length,
-        itemBuilder: (_, index) {
-          final item = items[index] as Map<String, dynamic>;
-          final text = item['text']?.toString() ?? '';
-
-          if (item['type'] == 'blank' || text.trim().isEmpty) {
-            return const SizedBox(height: 12);
-          }
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Text(
-              text,
-              textAlign: TextAlign.justify,
-              style: const TextStyle(
-                color: textColor,
-                fontSize: 18,
-                height: 2,
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-// Ø¯ Ø§Ù¾Ù„ÛŒÚ©ÛŒØ´Ù† Ù¾ÛÚ˜Ù†Ø¯Ù†Ù‡
-class IntroductionPage extends StatelessWidget {
-  const IntroductionPage({super.key});
+  // ==========================================================
+  // د موقعیت لینک پرانیستل
+  // ==========================================================
 
   Future<void> openLocation(BuildContext context) async {
-    final confirm = await showDialog<bool>(
+    final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: cardColor,
           title: const Text(
-            'Ø¯ Ø¬Ø§Ù…Ø¹Û Ù…ÙˆÙ‚Ø¹ÛŒØª',
-            style: TextStyle(color: lightGold),
+            'د ادارې موقعیت',
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              color: highlightColor,
+              fontFamily: 'BahijTitr',
+            ),
           ),
           content: const Text(
-            'Ø§ÛŒØ§ ØºÙˆØ§Ú“Ø¦ Ø¯ Ø¬Ø§Ù…Ø¹Û Ù…ÙˆÙ‚Ø¹ÛŒØª Ù¾Ù‡ Google Maps Ú©Û Ù¾Ø±Ø§Ù†ÛŒØ²Ø¦ØŸ',
-            style: TextStyle(color: textColor, height: 1.8),
+            'ایا غواړئ د جامعې موقعیت په نقشه کې وګورئ؟',
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              color: textColor,
+              height: 1.8,
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text(
-                'Ù†Ù‡',
-                style: TextStyle(color: secondaryColor),
-              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('نه'),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: goldColor,
-                foregroundColor: backgroundColor,
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text(
+                'هو، پرانیځئ',
+                style: TextStyle(
+                  color: goldColor,
+                ),
               ),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Ù‡ÙˆØŒ Ù¾Ø±Ø§Ù†ÛŒØ²Ø¦'),
             ),
           ],
         );
       },
     );
 
-    if (confirm != true) return;
+    if (approved != true) return;
+
+    final uri = Uri.parse(locationUrl);
 
     try {
-      final opened = await launchUrl(
-        Uri.parse(locationUrl),
+      final launched = await launchUrl(
+        uri,
         mode: LaunchMode.externalApplication,
       );
 
-      if (!opened && context.mounted) {
+      if (!launched && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Google Maps Ù¾Ø±Ø§Ù†ÛŒØ³ØªÙ„ Ù†Ù‡ Ø´ÙˆÙ„.'),
-            backgroundColor: cardColor,
+            content: Text(
+              'نقشه پرانیستل نشوه.',
+              textDirection: TextDirection.rtl,
+            ),
           ),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (!context.mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Ø¯ Ù†Ù‚Ø´Û Ù¾Ù‡ Ù¾Ø±Ø§Ù†ÛŒØ³ØªÙ„Ùˆ Ú©Û Ø³ØªÙˆÙ†Ø²Ù‡ Ø±Ø§Ù…Ù†ÚØªÙ‡ Ø´ÙˆÙ‡.'),
-          backgroundColor: cardColor,
+          content: Text(
+            'د موقعیت په پرانیستلو کې ستونزه رامنځته شوه.',
+            textDirection: TextDirection.rtl,
+          ),
         ),
       );
     }
@@ -985,119 +2668,156 @@ class IntroductionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ø¯ Ø§Ù¾Ù„ÛŒÚ©ÛŒØ´Ù† Ù¾ÛÚ˜Ù†Ø¯Ù†Ù‡')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: crystalDecoration(),
-            child: Column(
-              children: [
-                Image.asset(
-                  logoPath,
-                  height: 140,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.menu_book,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('د کتاب پېژندنه'),
+        ),
+
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const SizedBox(height: 15),
+
+            Center(
+              child: Container(
+                width: 105,
+                height: 105,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cardColor,
+                  border: Border.all(
                     color: goldColor,
-                    size: 80,
+                    width: 2,
                   ),
                 ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Ù…ÙØ¯ÙŽÙ„Ù‘ÙŽÙ„ ØµØ­ÛŒØ­ Ø¹Ù‚ÛŒØ¯Ù‡',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'BahijTitr',
-                    fontSize: 25,
-                    color: lightGold,
+                child: ClipOval(
+                  child: Image.asset(
+                    logoPath,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) {
+                      return const Icon(
+                        Icons.menu_book_rounded,
+                        color: goldColor,
+                        size: 50,
+                      );
+                    },
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          infoRow('Ù…ØµÙ†Ù', 'Ù…ÙˆÙ„Ø§Ù†Ø§ Ù…Ø­Ù…Ø¯ Ø§Ø³Ø­Ø§Ù‚ Ù…Ù„Ø§Ø®ÛŒÙ„'),
-          infoRow('Ù†Ø¸Ø±Ù Ø«Ø§Ù†ÙŠ', 'Ù…ÙØªÙŠ Ø±Ø­ÛŒÙ… Ø§Ù„Ù„Ù‡ Ø§Ø­Ù…Ø¯ÙŠ'),
-          infoRow('Ù†Ø§Ø´Ø±', 'Ø¬Ø§Ù…Ø¹Ù‡ ØªØ¹Ù„ÛŒÙ… Ø§Ù„Ø§Ø³Ù„Ø§Ù…ØŒ Ù…Ø§Ø±Ú©ÙˆØŒ Ù†Ù†Ú«Ø±Ù‡Ø§Ø±'),
-          infoRow('Ø¯ Ø§Ù¾Ù„ÛŒÚ©ÛŒØ´Ù† Ú‰ÛŒØ²Ø§ÛŒÙ†', 'Ø±Ø­ÛŒÙ… Ø§Ù„Ù„Ù‡ Ø§Ø­Ù…Ø¯ÙŠ'),
-          infoRow('Ø¯ Ø§Ú“ÛŒÚ©Û Ø´Ù…ÛØ±Ù‡', '0775256211'),
-          const SizedBox(height: 18),
-          const Text(
-            'Ø¯ Ø¬Ø§Ù…Ø¹Û Ù…ÙˆÙ‚Ø¹ÛŒØª',
-            style: TextStyle(
-              fontFamily: 'BahijTitr',
-              fontSize: 20,
-              color: lightGold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: crystalDecoration(),
-            child: const Row(
-              children: [
-                Icon(Icons.location_on, color: goldColor, size: 30),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Ø¬Ø§Ù…Ø¹Ù‡ ØªØ¹Ù„ÛŒÙ… Ø§Ù„Ø§Ø³Ù„Ø§Ù…ØŒ Ù…Ø§Ø±Ú©ÙˆØŒ Ù†Ù†Ú«Ø±Ù‡Ø§Ø±',
-                    style: TextStyle(color: textColor, fontSize: 17),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: lightGold,
-              side: const BorderSide(color: goldColor),
-              padding: const EdgeInsets.all(15),
-            ),
-            onPressed: () => openLocation(context),
-            icon: const Icon(Icons.map_outlined, color: goldColor),
-            label: const Text('Ù¾Ù‡ Google Maps Ú©Û Ù…ÙˆÙ‚Ø¹ÛŒØª ÙˆÚ«ÙˆØ±Ø¦'),
-          ),
-          const SizedBox(height: 25),
-          Container(
-            padding: const EdgeInsets.all(17),
-            decoration: crystalDecoration(),
-            child: const Text(
-              'Ù„Ù‡ Ø¯Û Ø§Ù¾Ù„ÛŒÚ©ÛŒØ´Ù† Ú…Ø®Ù‡ Ø¯ Ø§Ø³ØªÙØ§Ø¯Û Ù¾Ø± Ù…Ù‡Ø§Ù„ Ø¯ Ø®Ù¾Ù„Ùˆ ÚšÙˆÙˆÙ†Ú©ÙˆØŒ ÙˆØ§Ù„Ø¯ÛŒÙ†Ùˆ Ø§Ùˆ Ù¼ÙˆÙ„Ùˆ Ø®ÛŒØ± ØºÙˆÚšØªÙˆÙ†Ú©Ùˆ Ù„Ù¾Ø§Ø±Ù‡ Ø¯Ø¹Ø§ ÙˆÚ©Ú“Ø¦. Ø³ØªØ§Ø³Ùˆ Ù†Ø¸Ø±ÙˆÙ†Ù‡ Ø§Ùˆ ÙˆÚ“Ø§Ù†Ø¯ÛŒØ²ÙˆÙ†Ù‡ Ø²Ù…ÙˆÚ– Ù„Ù¾Ø§Ø±Ù‡ Ø§Ø±Ø²ÚšØª Ù„Ø±ÙŠ.',
-              textAlign: TextAlign.justify,
-              style: TextStyle(
-                color: secondaryColor,
-                fontSize: 17,
-                height: 2,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  Widget infoRow(String title, String value) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(15),
-      decoration: crystalDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(color: goldColor, fontSize: 16),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            value,
-            style: const TextStyle(color: textColor, fontSize: 18),
-          ),
-        ],
+            const SizedBox(height: 20),
+
+            const Text(
+              appTitle,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'BahijTitr',
+                color: highlightColor,
+                fontSize: 25,
+              ),
+            ),
+
+            const SizedBox(height: 25),
+
+            buildInformationRow(
+              icon: Icons.person,
+              title: 'لیکوال',
+              value: 'مولانا محمد اسحاق ملاخیل',
+            ),
+
+            buildInformationRow(
+              icon: Icons.fact_check_outlined,
+              title: 'کتونکی',
+              value: 'مفتی رحیم الله احمدي',
+            ),
+
+            buildInformationRow(
+              icon: Icons.account_balance,
+              title: 'خپرندویه اداره',
+              value: 'جامعه تعلیم الاسلام، مارکو، ننګرهار',
+            ),
+
+            buildInformationRow(
+              icon: Icons.design_services,
+              title: 'ډیزاینر',
+              value: 'رحیم الله احمدي',
+            ),
+
+            buildInformationRow(
+              icon: Icons.phone,
+              title: 'د اړیکې شمېره',
+              value: '0775256211',
+            ),
+
+            const SizedBox(height: 10),
+
+            InkWell(
+              onTap: () => openLocation(context),
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: goldColor,
+                    width: 1.2,
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.location_on,
+                      color: goldColor,
+                      size: 26,
+                    ),
+
+                    SizedBox(width: 12),
+
+                    Expanded(
+                      child: Text(
+                        'د جامعې موقعیت په نقشه کې وګورئ',
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          color: highlightColor,
+                          fontFamily: 'BahijTitr',
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+
+                    Icon(
+                      Icons.open_in_new,
+                      color: secondaryColor,
+                      size: 19,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 25),
+
+            const Center(
+              child: Text(
+                'الله تعالی دې دا علم د ټولو لپاره ګټور وګرځوي.',
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: secondaryColor,
+                  fontSize: 14,
+                  height: 2,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 25),
+          ],
+        ),
       ),
     );
   }
