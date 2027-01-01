@@ -211,10 +211,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadBook() async {
     try {
-      final String jsonText = await rootBundle.loadString(
-        'assets/book/book_data.json',
-      );
-
+     final String jsonText = await rootBundle.loadString(
+  'book_data.json',
+);
       final decoded = jsonDecode(jsonText);
 
       if (decoded is! Map) {
