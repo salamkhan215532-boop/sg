@@ -29,8 +29,8 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/book/book_data.json
-    - assets/images/app_logo.png
+    - book_data.json
+    - assets/assets/images/app_logo.png
 
   fonts:
     - family: BahijTitr
