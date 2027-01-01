@@ -25,7 +25,7 @@ void main() {
 const String appTitle = 'مُدَلَّل صحیح عقیده';
 const String authorName = 'مولانا محمد اسحاق ملاخیل';
 
-const String logoPath = 'assets/images/app_logo.png';
+const String logoPath = 'assets/assets/images/app_logo.png';
 const String locationUrl =
     'https://maps.app.goo.gl/4NMEpjqqCbhBidrs5';
 
