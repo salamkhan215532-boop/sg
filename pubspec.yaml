@@ -1,39 +1,42 @@
 name: mudallal_sahih_aqeedah
 description: د مُدَلَّل صحیح عقیده پښتو آفلاين پوښتنه او ځواب اپلیکیشن
 publish_to: 'none'
+
 version: 1.0.0+1
 
 environment:
-sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.3.0 <4.0.0'
 
 dependencies:
-flutter:
-sdk: flutter
+  flutter:
+    sdk: flutter
 
-shared_preferences: ^2.5.3
-url_launcher: ^6.3.2
-screenshot: ^3.0.0
-share_plus: ^10.1.2
-gal: ^2.3.3
-path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+  screenshot: ^3.0.0
+  share_plus: ^10.1.2
+  gal: ^2.3.3
+  path_provider: ^2.1.5
+  cross_file: ^0.3.4+2
 
 dev_dependencies:
-flutter_test:
-sdk: flutter
-flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^5.0.0
 
 flutter:
-uses-material-design: true
+  uses-material-design: true
 
-assets:
-- book_data.json
-- assets/assets/images/app_logo.png
+  assets:
+    - assets/book/book_data.json
+    - assets/images/app_logo.png
 
-fonts:
-- family: BahijTitr
-fonts:
-- asset: assets/fonts/Bahij Titr-Bold.ttf
-
-- family: BahijZar
   fonts:
-    - asset: assets/fonts/Bahij Zar-Bold.ttf
+    - family: BahijTitr
+      fonts:
+        - asset: assets/fonts/Bahij Titr-Bold.ttf
+
+    - family: BahijZar
+      fonts:
+        - asset: assets/fonts/Bahij Zar-Bold.ttf
